@@ -121,3 +121,10 @@ cargo +stable-x86_64-pc-windows-gnu build --locked --release
 - [MPV 源码](https://github.com/mpv-player/mpv/tree/afd386480c) · [Windows 构建项目](https://github.com/shinchiro/mpv-winbuild-cmake)。本版使用 `mpv-x86_64-20261210-git-afd386480c.7z`，原始压缩包 SHA-256 为 `f91b579ecbbf620c7dcd4de100e5a79589fb5ea224e9d2e95c78c792d5eea63a`。
 - [Python 3.12.10 Windows x64 嵌入式运行库](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) 的部分文件用于 Floe 兼容组件，许可见便携包内的 `Floe/LICENSE.txt`。
 
+## 赞助支持
+
+如果 Macast 让你投屏更方便，欢迎用支付宝扫码请我喝杯咖啡。感谢你对项目的支持！
+
+<p align="center">
+  <img src="docs/alipay.png" alt="使用支付宝扫码赞助 Macast" width="240">
+</p>
