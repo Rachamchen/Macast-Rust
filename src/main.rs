@@ -16,9 +16,8 @@ use std::{
     path::PathBuf,
     process::Command,
     sync::{
-        Arc, Mutex,
+        Arc, Condvar, Mutex,
         atomic::{AtomicBool, Ordering},
-        Condvar,
     },
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -128,7 +127,10 @@ fn save(dir: &std::path::Path, config: &Config) -> Result<()> {
             .encode_wide()
             .chain([0])
             .collect::<Vec<_>>();
-        let to = OsStr::new(&path).encode_wide().chain([0]).collect::<Vec<_>>();
+        let to = OsStr::new(&path)
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>();
         ensure!(
             unsafe {
                 windows_sys::Win32::Storage::FileSystem::MoveFileExW(

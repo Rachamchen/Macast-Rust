@@ -1,6 +1,6 @@
 use super::*;
 use std::io::{BufRead, BufReader};
-use std::process::{Child, ChildStdin, ChildStdout, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
 struct Reader {
@@ -42,10 +42,7 @@ impl Reader {
         })
     }
     fn poll(&mut self) -> Result<Value> {
-        ensure!(
-            self.child.try_wait()?.is_none(),
-            "Floe 兼容组件已退出"
-        );
+        ensure!(self.child.try_wait()?.is_none(), "Floe 兼容组件已退出");
         writeln!(self.input, "poll")?;
         self.input.flush()?;
         let line = self
