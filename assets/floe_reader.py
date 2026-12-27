@@ -1595,7 +1595,7 @@ class FloeReaderSession:
 
 
 
-# Macast 1.0 compatibility adapter. Upstream v0.8.0-floe.1 reader,
+# Macast 1.1 compatibility adapter. Upstream v0.8.0-floe.1 reader,
 # without CherryPy or its watcher. Rust owns polling and history.
 if __name__ == "__main__":
     import sys

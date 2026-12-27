@@ -1,4 +1,4 @@
-# Macast 1.0
+# Macast 1.1
 
 **让 Windows 电脑接收手机投屏，也能把正在播放的媒体链接投到电视。**
 
@@ -6,11 +6,11 @@ Macast 是一款常驻系统托盘的 DLNA 工具。手机和电脑连上同一�
 
 [快速开始](#快速开始) · [投到电视](#投到电视) · [FloePlayer](#floeplayer) · [常见问题](#常见问题) · [源码构建](#源码构建)
 
-![Macast 1.0 中文控制台，显示设备名称、本机播放控制和 FloePlayer 链接面板](docs/console.png)
+![Macast 1.1 中文控制台，显示设备名称、本机播放控制和 FloePlayer 链接面板](docs/console.png)
 
 ## 快速开始
 
-1. 在本仓库的 **Releases** 页面下载 Windows x64 便携包 `Macast-1.0-win64.zip`。
+1. 在本仓库的 **Releases** 页面下载 Windows x64 便携包 `Macast-1.1-win64.zip`。
 2. 完整解压，保留 `mpv` 和 `Floe` 文件夹，双击 `Macast.exe`。便携包已包含 MPV 和 Floe 读取器所需的运行库。
 3. 在浏览器打开的控制台中查看设备名称。需要改名时，进入 **设置 → 设备名称**，修改后保存。
 4. 手机和电脑连接同一局域网。在手机应用里点击投屏图标，选择刚才的设备名称。
@@ -67,6 +67,10 @@ Rust 主程序负责托盘、网络协议、播放器控制、监测调度和历
 
 先用电视支持的格式和可直接访问的媒体链接测试。Macast 将链接交给电视播放，电视需要能访问媒体服务器并解码对应的音视频格式。
 
+### 怎样提供诊断信息？
+
+控制台的 **设置 → 诊断日志** 会显示本次运行的最近日志。日志文件保存在 `%LOCALAPPDATA%\MacastRust\macast.log`，内容限制为程序记录的诊断信息，不会主动扫描其他文件夹。
+
 ## 命令行
 
 在解压目录打开 PowerShell。
@@ -94,6 +98,8 @@ Rust 主程序负责托盘、网络协议、播放器控制、监测调度和历
 目标平台为 Windows x64。准备支持 Rust 2024 edition 的 stable GNU 工具链和 MinGW-w64，确保 `gcc`、`windres` 可从命令行调用。在包含 `Cargo.toml` 的仓库根目录执行以下命令。
 
 ```powershell
+cargo +stable-x86_64-pc-windows-gnu fmt -- --check
+cargo +stable-x86_64-pc-windows-gnu test --locked --all-targets
 cargo +stable-x86_64-pc-windows-gnu test --locked --release
 cargo +stable-x86_64-pc-windows-gnu build --locked --release
 ```
@@ -110,7 +116,7 @@ cargo +stable-x86_64-pc-windows-gnu build --locked --release
 | [src/floe.rs](src/floe.rs) · [assets/floe_reader.py](assets/floe_reader.py) | Floe 监测、历史与只读兼容组件 |
 | [assets/index.html](assets/index.html) | 内嵌中文控制台 |
 
-界面和 Windows 文件版本为 **1.0**，Cargo 包版本为 `1.0.0`。此版本面向 Windows，原版 Python 插件无法直接加载。
+界面和 Windows 文件版本为 **1.1**，Cargo 包版本为 `1.1.0`。此版本面向 Windows，原版 Python 插件无法直接加载。
 
 ## 致谢与许可
 

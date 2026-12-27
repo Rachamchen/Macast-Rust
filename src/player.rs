@@ -4,7 +4,8 @@ use std::process::Child;
 
 pub fn find(name: &str, custom: &str) -> Option<PathBuf> {
     if !custom.is_empty() {
-        return Some(custom.into());
+        let path = PathBuf::from(custom);
+        return path.is_file().then_some(path);
     }
     let files: &[&str] = match name {
         "mpv" => &["mpv.exe", "mpv/mpv.exe"],
@@ -81,7 +82,7 @@ pub struct Player {
     session: String,
 }
 impl Player {
-    fn stop(&mut self) {
+    pub fn stop(&mut self) {
         self.session.clear();
         self.pipe = None;
         if let Some(mut child) = self.child.take() {
@@ -100,9 +101,16 @@ impl Player {
             .map_err(|_| anyhow!("播放器连接繁忙或已关闭"))?;
         Ok(())
     }
-    pub fn load(&mut self, app: &Arc<App>, url: &str, title: &str, meta: &str) -> Result<()> {
+    pub fn load(
+        &mut self,
+        app: &Arc<App>,
+        config: &Config,
+        url: &str,
+        title: &str,
+        meta: &str,
+    ) -> Result<()> {
         media_url(url)?;
-        let (name, path) = resolve(&app.config.lock().unwrap())?;
+        let (name, path) = resolve(config)?;
         self.stop();
         let session = uuid();
         let pipe = format!(r"\\.\pipe\macast-{session}");
@@ -133,6 +141,9 @@ impl Player {
             let shared = app.clone();
             thread::spawn(move || {
                 for _ in 0..100 {
+                    if shared.quit.load(Ordering::Relaxed) {
+                        return;
+                    }
                     if let Ok(file) = fs::OpenOptions::new().read(true).write(true).open(&pipe) {
                         let (writer, commands) = std::sync::mpsc::sync_channel(128);
                         {
@@ -171,12 +182,20 @@ impl Player {
                             let mut player = shared.player.lock().unwrap();
                             if player.session == session {
                                 player.pipe = None;
-                                *shared.error.lock().unwrap() = format!("MPV 通信中断 · {e}");
+                                let message = format!("MPV 通信中断 · {e}");
+                                drop(player);
+                                shared.set_error(message);
                             }
                         }
                         return;
                     }
                     thread::sleep(Duration::from_millis(50));
+                }
+                let mut player = shared.player.lock().unwrap();
+                if player.session == session {
+                    player.stop();
+                    drop(player);
+                    shared.set_error("MPV IPC 在启动后未连接，请检查播放器版本或管道权限");
                 }
             });
         }
@@ -189,9 +208,9 @@ impl Player {
         }
         let number = data.as_f64().unwrap_or_default();
         match event["name"].as_str().unwrap_or_default() {
-            "time-pos" => self.media.position = number.round() as u64,
-            "duration" => self.media.duration = number.round() as u64,
-            "volume" => self.media.volume = number.min(100.) as u32,
+            "time-pos" => self.media.position = number.max(0.).round() as u64,
+            "duration" => self.media.duration = number.max(0.).round() as u64,
+            "volume" => self.media.volume = number.clamp(0., 100.).round() as u32,
             "mute" => self.media.mute = data == true,
             "pause" => {
                 self.media.state = if data == true {
@@ -212,16 +231,22 @@ impl Player {
             .and_then(|c| c.try_wait().ok().flatten())
         {
             if !status.success() {
-                *app.error.lock().unwrap() =
-                    format!("播放器退出（{}），请检查链接、网络或媒体格式", status);
+                app.set_error(format!(
+                    "播放器退出（{}），请检查链接、网络或媒体格式",
+                    status
+                ));
             }
             self.child = None;
-            if self.media.backend == "mpv" || !status.success() {
-                self.stop();
-            }
+            self.stop();
         }
     }
-    pub fn control(&mut self, app: &Arc<App>, action: &str, value: u64) -> Result<()> {
+    pub fn control(
+        &mut self,
+        app: &Arc<App>,
+        config: &Config,
+        action: &str,
+        value: u64,
+    ) -> Result<()> {
         if action == "Stop" {
             self.stop();
             return Ok(());
@@ -231,7 +256,7 @@ impl Player {
         }
         if action == "Play" && self.media.state == "STOPPED" {
             let m = self.media.clone();
-            return self.load(app, &m.url, &m.title, &m.meta);
+            return self.load(app, config, &m.url, &m.title, &m.meta);
         }
         if action == "Play" && self.media.state == "PLAYING" {
             return Ok(());
@@ -259,6 +284,12 @@ impl Player {
             _ => (),
         }
         Ok(())
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        self.stop();
     }
 }
 
@@ -315,5 +346,26 @@ fn pump(
                 player.update(&event);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn observed_numbers_are_clamped_to_safe_ranges() {
+        let mut player = Player::default();
+        player.update(&json!({"name":"volume","data":-20}));
+        player.update(&json!({"name":"duration","data":-2}));
+        assert_eq!(player.media.volume, 0);
+        assert_eq!(player.media.duration, 0);
+        player.update(&json!({"name":"volume","data":140}));
+        assert_eq!(player.media.volume, 100);
+    }
+
+    #[test]
+    fn custom_player_path_must_exist() {
+        assert!(find("mpv", "C:\\missing\\mpv.exe").is_none());
     }
 }

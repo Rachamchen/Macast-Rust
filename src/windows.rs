@@ -42,7 +42,7 @@ pub fn message(msg: &str) {
         MessageBoxW(
             null_mut(),
             wide(msg).as_ptr(),
-            wide("Macast 1.0").as_ptr(),
+            wide(&format!("Macast {VERSION}")).as_ptr(),
             MB_OK | MB_ICONINFORMATION,
         );
     }
@@ -73,7 +73,9 @@ pub fn integration(action: &str) -> Result<()> {
         }
         _ => bail!("操作不支持"),
     };
-    let init = r#"$ErrorActionPreference='Stop'; $shortcut=Join-Path ([Environment]::GetFolderPath('Programs')) 'Macast 1.0.lnk'; $runKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; "#;
+    let init = format!(
+        r#"$ErrorActionPreference='Stop'; $shortcut=Join-Path ([Environment]::GetFolderPath('Programs')) 'Macast {VERSION}.lnk'; $runKey='HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; "#
+    );
     let status = Command::new("powershell.exe")
         .creation_flags(HIDDEN)
         .env("MACAST_GUI", base().join("Macast.exe"))
@@ -177,7 +179,7 @@ pub fn tray(app: Arc<App>, background: bool) -> Result<()> {
         if data.hIcon.is_null() {
             data.hIcon = LoadIconW(null_mut(), IDI_APPLICATION);
         }
-        let tip = wide("Macast 1.0 · 投屏控制台");
+        let tip = wide(&format!("Macast {VERSION} · 投屏控制台"));
         data.szTip[..tip.len()].copy_from_slice(&tip);
         ensure!(Shell_NotifyIconW(NIM_ADD, &data) != 0, "托盘初始化失败");
         if !background {

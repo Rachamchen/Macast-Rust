@@ -24,10 +24,10 @@ pub fn description(app: &App) -> String {
         .replace("{manufacturer}", "Macast")
         .replace(
             "{manufacturer_url}",
-            "https://github.com/Rachamchen/Macast_chen",
+            "https://github.com/Rachamchen/Macast-Rust",
         )
         .replace("{model_name}", "Macast")
-        .replace("{model_number}", "1.0")
+        .replace("{model_number}", VERSION)
         .replace("{serial_num}", "1")
         .replace("{model_description}", "Windows DLNA Renderer")
         .replace("{model_url}", "")
@@ -67,41 +67,52 @@ fn soap(app: &Arc<App>, kind: &str, body: &str) -> Result<String> {
             .unwrap_or("")
     };
     let action = node.tag_name().name();
+    let config = app.config.lock().unwrap().clone();
     let mut player = app.player.lock().unwrap();
-    let m = &player.media;
+    let media = player.media.clone();
+    let m = &media;
     let duration = clock(m.duration);
     let pos = clock(m.position);
     let uri = escape(&m.url);
     let meta = escape(&m.meta);
-    let args=match (kind,action){
-        ("AVTransport","SetAVTransportURI")=>{
-            let metadata=arg("CurrentURIMetaData");
-            let title=roxmltree::Document::parse(metadata).ok().and_then(|d|d.descendants().find(|n|n.has_tag_name("title")).and_then(|n|n.text()).map(String::from)).unwrap_or_default();
-            player.load(app,arg("CurrentURI"),&title,metadata)?;
+    let args = match (kind, action) {
+        ("AVTransport", "SetAVTransportURI") => {
+            let metadata = arg("CurrentURIMetaData");
+            let title = roxmltree::Document::parse(metadata)
+                .ok()
+                .and_then(|d| {
+                    d.descendants()
+                        .find(|n| n.has_tag_name("title"))
+                        .and_then(|n| n.text())
+                        .map(String::from)
+                })
+                .unwrap_or_default();
+            player.load(app, &config, arg("CurrentURI"), &title, metadata)?;
             String::new()
         }
-        ("AVTransport","Play"|"Pause"|"Stop"|"Seek")|("RenderingControl","SetVolume"|"SetMute")=>{
-            let value=match action{
-                "Seek"=>parse_time(arg("Target"))?,
-                "SetVolume"=>arg("DesiredVolume").parse()?,
-                "SetMute"=>u64::from(matches!(arg("DesiredMute"),"1"|"true"|"yes")),
-                _=>0
+        ("AVTransport", "Play" | "Pause" | "Stop" | "Seek")
+        | ("RenderingControl", "SetVolume" | "SetMute") => {
+            let value = match action {
+                "Seek" => parse_time(arg("Target"))?,
+                "SetVolume" => arg("DesiredVolume").parse()?,
+                "SetMute" => u64::from(matches!(arg("DesiredMute"), "1" | "true" | "yes")),
+                _ => 0,
             };
-            player.control(app,action,value)?;
+            player.control(app, &config, action, value)?;
             String::new()
         }
-        ("AVTransport","GetTransportInfo")=>format!("<CurrentTransportState>{}</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>",m.state),
-        ("AVTransport","GetPositionInfo")=>format!("<Track>1</Track><TrackDuration>{duration}</TrackDuration><TrackMetaData>{meta}</TrackMetaData><TrackURI>{uri}</TrackURI><RelTime>{pos}</RelTime><AbsTime>{pos}</AbsTime><RelCount>0</RelCount><AbsCount>0</AbsCount>"),
-        ("AVTransport","GetMediaInfo")=>format!("<NrTracks>1</NrTracks><MediaDuration>{duration}</MediaDuration><CurrentURI>{uri}</CurrentURI><CurrentURIMetaData>{meta}</CurrentURIMetaData><NextURI/><NextURIMetaData/><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus>"),
-        ("AVTransport","GetCurrentTransportActions")=>"<Actions>Play,Pause,Stop,Seek</Actions>".into(),
-        ("AVTransport","GetTransportSettings")=>"<PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode>".into(),
-        ("AVTransport","GetDeviceCapabilities")=>"<PlayMedia>NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes>".into(),
-        ("RenderingControl","GetVolume")=>format!("<CurrentVolume>{}</CurrentVolume>",m.volume),
-        ("RenderingControl","GetMute")=>format!("<CurrentMute>{}</CurrentMute>",m.mute as u8),
-        ("ConnectionManager","GetProtocolInfo")=>format!("<Source/><Sink>{SINK}</Sink>"),
-        ("ConnectionManager","GetCurrentConnectionIDs")=>"<ConnectionIDs>0</ConnectionIDs>".into(),
-        ("ConnectionManager","GetCurrentConnectionInfo")=>"<RcsID>0</RcsID><AVTransportID>0</AVTransportID><ProtocolInfo>http-get:*:*:*</ProtocolInfo><PeerConnectionManager/><PeerConnectionID>-1</PeerConnectionID><Direction>Input</Direction><Status>OK</Status>".into(),
-        _=>bail!("不支持的操作")
+        ("AVTransport", "GetTransportInfo") => format!("<CurrentTransportState>{}</CurrentTransportState><CurrentTransportStatus>OK</CurrentTransportStatus><CurrentSpeed>1</CurrentSpeed>",m.state),
+        ("AVTransport", "GetPositionInfo") => format!("<Track>1</Track><TrackDuration>{duration}</TrackDuration><TrackMetaData>{meta}</TrackMetaData><TrackURI>{uri}</TrackURI><RelTime>{pos}</RelTime><AbsTime>{pos}</AbsTime><RelCount>0</RelCount><AbsCount>0</AbsCount>"),
+        ("AVTransport", "GetMediaInfo") => format!("<NrTracks>1</NrTracks><MediaDuration>{duration}</MediaDuration><CurrentURI>{uri}</CurrentURI><CurrentURIMetaData>{meta}</CurrentURIMetaData><NextURI/><NextURIMetaData/><PlayMedium>NETWORK</PlayMedium><RecordMedium>NOT_IMPLEMENTED</RecordMedium><WriteStatus>NOT_IMPLEMENTED</WriteStatus>"),
+        ("AVTransport", "GetCurrentTransportActions") => "<Actions>Play,Pause,Stop,Seek</Actions>".into(),
+        ("AVTransport", "GetTransportSettings") => "<PlayMode>NORMAL</PlayMode><RecQualityMode>NOT_IMPLEMENTED</RecQualityMode>".into(),
+        ("AVTransport", "GetDeviceCapabilities") => "<PlayMedia>NETWORK</PlayMedia><RecMedia>NOT_IMPLEMENTED</RecMedia><RecQualityModes>NOT_IMPLEMENTED</RecQualityModes>".into(),
+        ("RenderingControl", "GetVolume") => format!("<CurrentVolume>{}</CurrentVolume>",m.volume),
+        ("RenderingControl", "GetMute") => format!("<CurrentMute>{}</CurrentMute>",m.mute as u8),
+        ("ConnectionManager", "GetProtocolInfo") => format!("<Source/><Sink>{SINK}</Sink>"),
+        ("ConnectionManager", "GetCurrentConnectionIDs") => "<ConnectionIDs>0</ConnectionIDs>".into(),
+        ("ConnectionManager", "GetCurrentConnectionInfo") => "<RcsID>0</RcsID><AVTransportID>0</AVTransportID><ProtocolInfo>http-get:*:*:*</ProtocolInfo><PeerConnectionManager/><PeerConnectionID>-1</PeerConnectionID><Direction>Input</Direction><Status>OK</Status>".into(),
+        _ => bail!("不支持的操作"),
     };
     Ok(network::envelope(
         &service(kind),
@@ -117,9 +128,10 @@ pub struct Subscription {
     expires: Instant,
     sequence: u32,
     last: String,
+    errors: u8,
 }
 fn subscribe(app: &App, req: &Request, kind: &str) -> Result<Reply> {
-    let peer = req.remote_addr().unwrap().ip();
+    let peer = req.remote_addr().context("未知订阅客户端")?.ip();
     let mut list = app.subs.lock().unwrap();
     let mut sid = header(req, "SID").to_string();
     let expires = Instant::now() + Duration::from_secs(1800);
@@ -141,6 +153,7 @@ fn subscribe(app: &App, req: &Request, kind: &str) -> Result<Reply> {
             expires,
             sequence: 0,
             last: String::new(),
+            errors: 0,
         });
     } else {
         let Some(index) = list
@@ -191,8 +204,7 @@ fn event(kind: &str, m: &Media) -> String {
 }
 pub fn events(app: Arc<App>) {
     let client = network::agent();
-    while !app.quit.load(Ordering::Relaxed) {
-        thread::sleep(Duration::from_millis(400));
+    while !app.wait_or_quit(Duration::from_millis(400)) {
         let mut player = app.player.lock().unwrap();
         player.check(&app);
         let mut list = app.subs.lock().unwrap();
@@ -214,7 +226,7 @@ pub fn events(app: Arc<App>) {
         drop(list);
         drop(player);
         for (url, sid, seq, body) in jobs {
-            let _ = client
+            let result = client
                 .request("NOTIFY", &url)
                 .set("Content-Type", "text/xml; charset=utf-8")
                 .set("NT", "upnp:event")
@@ -222,6 +234,17 @@ pub fn events(app: Arc<App>) {
                 .set("SID", &sid)
                 .set("SEQ", &seq.to_string())
                 .send_string(&body);
+            let mut list = app.subs.lock().unwrap();
+            if let Some(subscription) = list.iter_mut().find(|item| item.sid == sid) {
+                match result {
+                    Ok(_) => subscription.errors = 0,
+                    Err(error) => {
+                        subscription.errors = subscription.errors.saturating_add(1);
+                        app.log("WARN", format!("NOTIFY {sid} failed: {error}"));
+                    }
+                }
+            }
+            list.retain(|subscription| subscription.errors < 3);
         }
     }
 }
@@ -248,7 +271,7 @@ pub fn route(app: &Arc<App>, req: &Request, path: &str, body: &str) -> Reply {
         ("POST", _) if SERVICES.contains(&kind) && op == "action" => match soap(app, kind, body) {
             Ok(data) => reply(200, xml, data),
             Err(e) => {
-                *app.error.lock().unwrap() = e.to_string();
+                app.set_error(e.to_string());
                 reply(
                     500,
                     xml,
@@ -260,5 +283,23 @@ pub fn route(app: &Arc<App>, req: &Request, path: &str, body: &str) -> Reply {
             }
         },
         _ => reply(404, "text/plain", "404"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_time_accepts_fractional_seconds_and_rejects_invalid_minutes() {
+        assert_eq!(parse_time("01:02:03.500").unwrap(), 3723);
+        assert!(parse_time("01:60:00").is_err());
+        assert!(parse_time("01:02").is_err());
+    }
+
+    #[test]
+    fn clock_is_always_three_component() {
+        assert_eq!(clock(3723), "01:02:03");
+        assert_eq!(clock(0), "00:00:00");
     }
 }

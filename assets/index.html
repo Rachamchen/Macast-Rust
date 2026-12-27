@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Macast 1.0 · 投屏控制台</title>
+<title>Macast 1.1 · 投屏控制台</title>
 <style>
 *{box-sizing:border-box}
 :root{color-scheme:dark;--ink:#f3f5fa;--dim:#a0a9bd;--lime:#cdf989;--edge:#343a48;--card:#1b202c}
@@ -54,7 +54,7 @@ footer{justify-content:space-between;padding:24px 2px}
 @media(max-width:740px){.grid{grid-template-columns:1fr}main,header{padding-inline:15px}header{padding-block:18px}article,.hero{padding:18px}.hero svg{width:95px;height:90px}h1{font-size:23px}nav button{padding-inline:13px}.row{gap:9px}button{padding:8px 12px}}
 </style>
 <header>
-<div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#cdf989" stroke-width="3" stroke-linecap="round"><path d="M4 14V8Q4 5 7 5H29Q32 5 32 8V25Q32 28 29 28H22M4 20Q14 20 14 30M4 26Q8 26 8 30"/></svg>Macast <small>1.0</small></div>
+<div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke="#cdf989" stroke-width="3" stroke-linecap="round"><path d="M4 14V8Q4 5 7 5H29Q32 5 32 8V25Q32 28 29 28H22M4 20Q14 20 14 30M4 26Q8 26 8 30"/></svg>Macast <small>1.1</small></div>
 <nav><button data-tab="home">控制台</button><button data-tab="cast">投屏</button><button data-tab="history">历史</button><button data-tab="settings">设置</button></nav>
 </header>
 <main>
@@ -113,8 +113,9 @@ footer{justify-content:space-between;padding:24px 2px}
 <label>读取间隔（毫秒）<input type="number" id="interval" min="300" max="10000" required></label>
 <button class="primary">保存设置</button></article></div></form>
 <article style="margin-top:18px"><h2>Windows 集成</h2><div class="row"><button data-system="install">添加至开始菜单</button><button data-system="remove">移除快捷方式</button><button data-system="enable">登录时启动</button><button data-system="disable">取消自启</button></div></article>
+  <article style="margin-top:18px"><div class="row between"><h2>诊断日志</h2><button id="loadLog">读取最近日志</button></div><p id="diagnostic">需要排查问题时，可读取本次运行的最近日志。</p><pre class="url" id="log" hidden></pre></article>
 </section>
-<footer><span id="footer">Macast 1.0</span><span>DLNA · Windows</span></footer></main>
+<footer><span id="footer">Macast 1.1</span><span>DLNA · Windows</span></footer></main>
 <div id="toast" role="status" hidden></div>
 <script>
 const $=id=>document.getElementById(id)
@@ -219,7 +220,7 @@ function render(s){
   text('paths',[stream?.path,stream?.stream_open_filename,stream?.stream_path].join('\n'))
   for(const id of ['copy','send','useFloe'])$(id).disabled=!f.url
   $('useLocal').disabled=!m.url
-  text('footer','Macast 1.0  ·  '+location.host)
+  text('footer','Macast '+(s.version||'1.1')+'  ·  '+location.host)
   show('warning',!!s.error)
   text('issue',s.error)
   const key=JSON.stringify(devices)
@@ -268,6 +269,12 @@ click('useFloe',()=>fill(current.floe))
 click('useLocal',()=>fill(current.media))
 click('clear',async()=>{await request('floe/clear',{});renderHistory([])})
 click('dismiss',()=>request('dismiss',{}))
+  click('loadLog',async()=>{
+    const result=await request('log')
+    text('log',result.lines?.join('\n')||'暂无日志')
+    show('log',true)
+    text('diagnostic',result.path?'日志文件：'+result.path:'本次运行日志')
+  })
 const local=(action,value)=>request('local',{action,value})
 click('toggle',()=>local(current.media.state==='PLAYING'?'Pause':'Play'))
 click('stop',()=>local('Stop'))
